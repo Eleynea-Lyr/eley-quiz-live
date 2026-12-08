@@ -1000,10 +1000,53 @@ export default function Player() {
     return () => unsub();
   }, []);
 
-  // 6) Reset local (blocklist + runtime) à chaque reset global
+  // 6) Reset local : reset global joueurs OU reset quiz seul
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "quiz", "state"), (snap) => {
       const d = snap.data() || {};
+
+      const clearAnswerRuntime = () => {
+        resetRuntimeForPlayer({
+          answeredAtRef,
+          lastAnswerQidRef,
+          lastInstantWinQidRef,
+          setInstantWin,
+          setResult,
+          setAnswer,
+          setWrongTimes,
+          setCooldownUntilMs,
+          setLockPhraseIndex,
+        });
+        resetLocalSessionState();
+        startTransition(() => {
+          setQcmFailed(false);
+          setQcmBusy(false);
+          setCanBuzz(true);
+          setIsBuzzing(false);
+          setBuzzerState("idle");
+          setFirstPlayerId(null);
+          setBuzzerMessage(null);
+          setBuzzerMessageType(null);
+          setLastWrongPenalty(null);
+        });
+        if (fairBuzzTimerRef.current != null) {
+          clearTimeout(fairBuzzTimerRef.current);
+          fairBuzzTimerRef.current = null;
+        }
+      };
+
+      // Reset quiz seul (garde joueurs/équipes) — oublier “déjà bien répondu”
+      const quizReset = d.quizResetAt;
+      if (quizReset && typeof quizReset.seconds === "number") {
+        const ms =
+          quizReset.seconds * 1000 + Math.floor((quizReset.nanoseconds || 0) / 1e6);
+        const prev = Number(localStorage.getItem("quizResetAt") || 0);
+        if (!Number.isFinite(prev) || ms > prev) {
+          localStorage.setItem("quizResetAt", String(ms));
+          clearAnswerRuntime();
+        }
+      }
+
       const t = d.playersResetAt;
       if (t && typeof t.seconds === "number") {
         const ms = t.seconds * 1000 + Math.floor((t.nanoseconds || 0) / 1e6);
@@ -1014,46 +1057,20 @@ export default function Player() {
           localStorage.setItem("playersResetAt", String(ms));
           localStorage.removeItem("rejectedNamesCache");
 
-          // 1) Purge de la blocklist locale
           startTransition(() => {
             setRejectedNames([]);
           });
 
-          // 2) Reset complet du runtime de la session (comme après un F5)
-          resetRuntimeForPlayer({
-            answeredAtRef,
-            lastAnswerQidRef,
-            lastInstantWinQidRef,
-            setInstantWin,
-            setResult,
-            setAnswer,
-            setWrongTimes,
-            setCooldownUntilMs,
-            setLockPhraseIndex,
-          });
+          clearAnswerRuntime();
 
-          // 3) Reset des marqueurs de Back & dérivés locaux
-          resetLocalSessionState();
-          
-          // 4) Réinitialiser les états EleyBuzz locaux (débloquer le joueur)
+          // Reset global joueurs : aussi quitter l’équipe côté UI locale
           startTransition(() => {
-            setCanBuzz(true);
-            setIsBuzzing(false);
-            setBuzzerState("idle");
-            setFirstPlayerId(null);
-            setBuzzerMessage(null);
-            setBuzzerMessageType(null);
-            setLastWrongPenalty(null);
             setTeamId(null);
             setTeamName("");
             setTeamColor(null);
             setTeamMemberCount(0);
             setNeedsTeamSelection(false);
           });
-          if (fairBuzzTimerRef.current != null) {
-            clearTimeout(fairBuzzTimerRef.current);
-            fairBuzzTimerRef.current = null;
-          }
         }
       }
     });

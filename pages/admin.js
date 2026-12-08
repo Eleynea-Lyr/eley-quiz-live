@@ -909,6 +909,7 @@ function AdminInner() {
 
   // Auto-pause fin de manche (safety) — frontière = GAP avant début manche suivante.
   // Ne décide PAS des cibles Back/Next (marqueurs questions uniquement).
+  // Guard getDoc : évite qu’une auto-pause “en retard” écrase un seek Back/Next/Relancer.
   useEffect(() => {
     if (!isRunning || isPaused) return;
     if (!Array.isArray(roundOffsetsSec) || roundOffsetsSec.every((v) => v == null))
@@ -931,17 +932,56 @@ function AdminInner() {
 
     const boundary = Math.max(0, nextStart - ROUND_BOUNDARY_GAP_SEC);
     if (elapsedSec < boundary) return;
+    // Déjà dans la manche suivante → ne surtout pas reposer une fin de manche
+    if (elapsedSec >= nextStart) return;
     if (lastAutoPausedRoundIndex === prevIdx) return;
 
-    setDoc(
-      doc(db, "quiz", "state"),
-      {
-        isPaused: true,
-        pauseAt: serverTimestamp(),
-        lastAutoPausedRoundIndex: prevIdx,
-      },
-      { merge: true }
-    ).catch(console.error);
+    let cancelled = false;
+    const roundToPause = prevIdx;
+    const boundaryAt = boundary;
+    const nextRoundAt = nextStart;
+
+    (async () => {
+      try {
+        const stateRef = doc(db, "quiz", "state");
+        const snap = await getDoc(stateRef);
+        if (cancelled) return;
+        const d = snap.data() || {};
+        if (!d.isRunning || d.isPaused) return;
+        if (Number.isInteger(d.lastAutoPausedRoundIndex) && d.lastAutoPausedRoundIndex === roundToPause) {
+          return;
+        }
+
+        let liveElapsed = null;
+        if (d.anchorAt && typeof d.anchorAt.seconds === "number") {
+          const anchorMs =
+            d.anchorAt.seconds * 1000 +
+            Math.floor((d.anchorAt.nanoseconds || d.anchorAt.nanos || 0) / 1e6);
+          const offsetSec = Number.isFinite(d.anchorOffsetSec) ? d.anchorOffsetSec : 0;
+          liveElapsed = Math.max(0, Math.floor((Date.now() - anchorMs) / 1000) + offsetSec);
+        }
+        if (!Number.isFinite(liveElapsed)) return;
+        // Seek déjà passé dans la manche suivante (ou hors zone)
+        if (liveElapsed >= nextRoundAt) return;
+        if (liveElapsed < boundaryAt) return;
+
+        await setDoc(
+          stateRef,
+          {
+            isPaused: true,
+            pauseAt: serverTimestamp(),
+            lastAutoPausedRoundIndex: roundToPause,
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.error("auto-pause fin de manche error:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isRunning, isPaused, elapsedSec, roundOffsetsSec, lastAutoPausedRoundIndex]);
 
   // [3.3] Effect — 6) Écouter /quiz/state/players : normaliser + couleurs + ordre d’arrivée
@@ -2093,6 +2133,7 @@ function AdminInner() {
       setElapsedSec(target);
       setQuizStartMs(now - target * 1000);
       setPauseAtMs(now);
+      setLastAutoPausedRoundIndex(null);
       await setDoc(
         doc(db, "quiz", "state"),
         {
@@ -2115,10 +2156,18 @@ function AdminInner() {
     }
   };
 
-  /** Reprendre la lecture depuis un timecode question (après fin de manche). */
+  /** Seek + lecture depuis un timecode question (fin de manche, ou Back/Next en live). */
   const seekAndPlay = async (targetSec) => {
     try {
       const target = Math.max(0, Math.round(Number(targetSec) || 0));
+      const now = Date.now();
+      setParkedMarkerSec(null);
+      setIsRunning(true);
+      setIsPaused(false);
+      setElapsedSec(target);
+      setQuizStartMs(now - target * 1000);
+      setPauseAtMs(null);
+      setLastAutoPausedRoundIndex(null);
       await setDoc(
         doc(db, "quiz", "state"),
         {
@@ -2142,22 +2191,27 @@ function AdminInner() {
   };
 
   /**
-   * Pause / Reprendre.
-   * Après auto-pause « fin de manche » : Reprendre = 1ère question de la manche
-   * suivante (remplace l’ancien bouton « Manche suivante »), puis lecture.
+   * Pause / Relancer.
+   * Après auto-pause « fin de manche » : Relancer = début de la manche suivante
+   * (1ʳᵉ question, ou à défaut le timecode de début de manche), puis lecture.
    */
   const handlePauseResume = async () => {
     if (!(isRunning && quizStartMs) || isQuizEnded || isBuzzerMode) return;
 
     if (isPaused && Number.isInteger(lastAutoPausedRoundIndex)) {
       const markers = buildQuizMarkers(plannedTimes, roundOffsetsSec);
-      const nextFirst = firstMarkerOfRound(
-        markers,
-        lastAutoPausedRoundIndex + 1
-      );
-      if (nextFirst) {
+      const nextRound = lastAutoPausedRoundIndex + 1;
+      const nextFirst = firstMarkerOfRound(markers, nextRound);
+      const nextRoundStart = Number.isFinite(roundOffsetsSec[nextRound])
+        ? roundOffsetsSec[nextRound]
+        : null;
+      const targetSec = Number.isFinite(nextFirst?.sec)
+        ? nextFirst.sec
+        : nextRoundStart;
+      if (Number.isFinite(targetSec)) {
         setParkedMarkerSec(null);
-        await seekAndPlay(nextFirst.sec);
+        setLastAutoPausedRoundIndex(null);
+        await seekAndPlay(targetSec);
         return;
       }
     }
@@ -2179,7 +2233,7 @@ function AdminInner() {
   const startQuizFromBeginning = async () => {
     if (mainBtnBusy || isBuzzerMode || isQuizEnded) return;
     if (isRunning && quizStartMs) {
-      setNotice("Le quiz est déjà démarré — utilise Pause / Back / Next");
+      setNotice("Le quiz est déjà démarré — utilise Mettre en pause / Back / Next");
       setTimeout(() => setNotice(null), 2000);
       return;
     }
@@ -2204,7 +2258,7 @@ function AdminInner() {
   }
 
   const handleBack = async () => {
-    if (!isPaused || isBuzzerMode) return;
+    if (!isRunning || isQuizEnded || isBuzzerMode) return;
     const markers = buildQuizMarkers(plannedTimes, roundOffsetsSec);
     if (!markers.length) {
       setNotice("Aucun marqueur");
@@ -2215,14 +2269,15 @@ function AdminInner() {
     const { seekSec } = planBackSeek(
       elapsedSec,
       markers,
-      parkedMarkerSec
+      isPaused ? parkedMarkerSec : null
     );
     if (seekSec == null) return;
-    await seekPaused(seekSec);
+    if (isPaused) await seekPaused(seekSec);
+    else await seekAndPlay(seekSec);
   };
 
   const handleNext = async () => {
-    if (!isPaused || isBuzzerMode) return;
+    if (!isRunning || isQuizEnded || isBuzzerMode) return;
     const markers = buildQuizMarkers(plannedTimes, roundOffsetsSec);
     if (!markers.length) {
       setNotice("Aucun marqueur suivant");
@@ -2236,7 +2291,8 @@ function AdminInner() {
       return;
     }
     await awardCurrentQuestionIfNeeded();
-    await seekPaused(target.sec);
+    if (isPaused) await seekPaused(target.sec);
+    else await seekAndPlay(target.sec);
   };
 
   /* ------------------------------- Actions: Joueurs & Reset ------------------------------- */
@@ -2575,18 +2631,17 @@ function AdminInner() {
     }
   }
 
-  // [5.7bis] Reset du quiz uniquement (garde les joueurs et leurs scores)
+  // [5.7bis] Reset quiz : garde joueurs + équipes, remet scores à 0, purge réponses
   async function resetQuizOnly() {
     const ok = window.confirm(
-      "Réinitialiser le quiz ? (quiz/state, answers/*) - Les joueurs et leurs scores seront conservés."
+      "Réinitialiser le quiz ?\n\n• Joueurs et équipes conservés\n• Scores remis à 0\n• Bonnes réponses oubliées (on peut rejouer les questions)\n• Chrono / état remis au début"
     );
     if (!ok) return;
 
     setNotice("Réinitialisation du quiz…");
     try {
-      // Réinitialiser l'état EleyBuzz
       await resetBuzzerState(db, "idle");
-      
+
       await setDoc(
         doc(db, "quiz", "state"),
         {
@@ -2595,13 +2650,14 @@ function AdminInner() {
           startAt: null,
           startEpochMs: null,
           pauseAt: null,
+          anchorAt: null,
+          anchorOffsetSec: 0,
           isIntro: false,
           introEndsAtMs: null,
           introRoundIndex: null,
           lastAutoPausedRoundIndex: null,
           showFinalScore: false,
           buzzMergedIntoScore: false,
-          // Réinitialiser complètement EleyBuzz
           isBuzzerMode: false,
           buzzerState: "idle",
           firstPlayerId: null,
@@ -2609,17 +2665,43 @@ function AdminInner() {
           buzzerMessage: null,
           buzzerMessageType: null,
           streamDeckRemoteEnabled: false,
+          // Signal Player : oublier “déjà bien répondu” sans toucher aux équipes
+          quizResetAt: serverTimestamp(),
         },
         { merge: true }
       );
 
       await purgeAnswersTree(db);
-      
-      // Débloquer tous les joueurs (au cas où certains seraient bloqués)
       await resetAllPlayerBuzzLocks(db, []);
 
-      setNotice("Quiz réinitialisé ✔");
-      setTimeout(() => setNotice(null), 1800);
+      // Scores → 0 (joueurs + équipes), sans supprimer les docs
+      const playersCol = collection(db, "quiz", "state", "players");
+      const teamsCol = collection(db, "quiz", "state", "teams");
+      const [playersSnap, teamsSnap] = await Promise.all([
+        getDocs(playersCol),
+        getDocs(teamsCol),
+      ]);
+      const playerIds = playersSnap.docs.map((d) => d.id);
+      const teamIds = teamsSnap.docs.map((d) => d.id);
+      const allIds = [
+        ...playerIds.map((id) => ({ id, kind: "player" })),
+        ...teamIds.map((id) => ({ id, kind: "team" })),
+      ];
+      while (allIds.length) {
+        const chunk = allIds.splice(0, 400);
+        const batch = writeBatch(db);
+        chunk.forEach(({ id, kind }) => {
+          if (kind === "player") {
+            batch.update(doc(playersCol, id), { score: 0, buzzScore: 0 });
+          } else {
+            batch.update(doc(teamsCol, id), { teamQuizScore: 0 });
+          }
+        });
+        await batch.commit();
+      }
+
+      setNotice("Quiz réinitialisé ✔ (joueurs/équipes gardés, scores & réponses à zéro)");
+      setTimeout(() => setNotice(null), 2200);
     } catch (e) {
       console.error("resetQuizOnly error:", e);
       setNotice("Échec de la réinitialisation du quiz");
@@ -2875,12 +2957,12 @@ function AdminInner() {
         }
         if (e.code === "KeyB" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
-          if (t.isPaused && t.markersLen > 0) t.handleBack();
+          if (t.isRunning && !t.isQuizEnded && t.markersLen > 0) t.handleBack();
           return;
         }
         if (e.code === "KeyN" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
-          if (t.isPaused && t.markersLen > 0) t.handleNext();
+          if (t.isRunning && !t.isQuizEnded && t.markersLen > 0) t.handleNext();
           return;
         }
       }
@@ -3208,8 +3290,10 @@ function AdminInner() {
 
   const transportUi = useMemo(
     () =>
-      isPaused ? getTransportUi(elapsedSec, quizMarkers, parkedMarkerSec) : null,
-    [isPaused, elapsedSec, quizMarkers, parkedMarkerSec]
+      isRunning && !isQuizEnded
+        ? getTransportUi(elapsedSec, quizMarkers, isPaused ? parkedMarkerSec : null)
+        : null,
+    [isRunning, isQuizEnded, isPaused, elapsedSec, quizMarkers, parkedMarkerSec]
   );
 
   const backBtnLabel = transportUi?.backLabel || "Back";
@@ -3248,20 +3332,21 @@ function AdminInner() {
   // On peut changer le quiz actif uniquement avant le départ
   const canChangeActiveQuiz = !quizInProgress && !isQuizEnded;
 
-  // --- Pause / Play (label = action au clic) ---
+  // --- Pause / Relancer (label = action au clic) ---
   const canPauseResume = isRunning && !isQuizEnded; // pas avant départ, ni après fin
-  const showPlayLabel = !isRunning || isPaused || isQuizEnded;
-  const pauseBtnLabel = showPlayLabel ? "Play" : "Pause";
+  const showRelancerLabel = !isRunning || isPaused || isQuizEnded;
+  const pauseBtnLabel = showRelancerLabel ? "Relancer" : "Mettre en pause";
   const pauseCursor = canPauseResume ? "pointer" : "not-allowed";
   const pauseBtnTitle = canPauseResume
     ? isPaused
-      ? "Lancer la lecture (Play)"
-      : "Mettre en pause"
+      ? "Relancer la lecture"
+      : "Mettre le quiz en pause"
     : "Disponible après le démarrage du quiz";
-  const PAUSE_BTN_WIDTH = 120;
-  const pauseBtnBg = showPlayLabel ? "#dfd6ff" : "#FECACA";
+  const PAUSE_BTN_WIDTH = 148;
+  const pauseBtnBg = showRelancerLabel ? "#dfd6ff" : "#FECACA";
 
-  const canSeekNav = isPaused && quizMarkers.length > 0 && !isBuzzerMode;
+  const canSeekNav =
+    isRunning && !isQuizEnded && quizMarkers.length > 0 && !isBuzzerMode;
 
   const pauseNavInfo = useMemo(() => {
     if (!isRunning || !isPaused) return null;
@@ -4005,11 +4090,15 @@ function AdminInner() {
           title={
             isBuzzerMode
               ? "Indisponible en mode EleyBuzz"
-              : !isPaused
-                ? "Disponible uniquement en pause"
-                : streamDeckRemoteEnabled
-                  ? `${backBtnLabel} — seek sans play (Shift+B)`
-                  : `${backBtnLabel} — seek sans play`
+              : !canSeekNav
+                ? "Disponible après le démarrage du quiz"
+                : isPaused
+                  ? streamDeckRemoteEnabled
+                    ? `${backBtnLabel} — seek en pause (Shift+B)`
+                    : `${backBtnLabel} — seek en pause`
+                  : streamDeckRemoteEnabled
+                    ? `${backBtnLabel} — seek + lecture (Shift+B)`
+                    : `${backBtnLabel} — seek + lecture`
           }
         >
           {backBtnLabel}
@@ -4033,13 +4122,17 @@ function AdminInner() {
           title={
             isBuzzerMode
               ? "Indisponible en mode EleyBuzz"
-              : !isPaused
-                ? "Disponible uniquement en pause"
+              : !canSeekNav
+                ? "Disponible après le démarrage du quiz"
                 : !transportUi?.nextTarget
                   ? "Plus de marqueur suivant"
-                  : streamDeckRemoteEnabled
-                    ? `${nextBtnLabel} — seek sans play (Shift+N)`
-                    : `${nextBtnLabel} — seek sans play`
+                  : isPaused
+                    ? streamDeckRemoteEnabled
+                      ? `${nextBtnLabel} — seek en pause (Shift+N)`
+                      : `${nextBtnLabel} — seek en pause`
+                    : streamDeckRemoteEnabled
+                      ? `${nextBtnLabel} — seek + lecture (Shift+N)`
+                      : `${nextBtnLabel} — seek + lecture`
           }
         >
           {nextBtnLabel}
@@ -4056,7 +4149,7 @@ function AdminInner() {
             fontWeight: 600,
             cursor: "pointer",
           }}
-          title="Réinitialiser le quiz (garde les joueurs et leurs scores)"
+          title="Remet le quiz au début : scores à 0, réponses oubliées. Garde les joueurs et les équipes."
         >
           Reset Quiz
         </button>
