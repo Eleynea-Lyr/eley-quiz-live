@@ -4072,7 +4072,7 @@ export default function Player() {
             <div style={{ marginTop: 8, marginBottom: 4 }}>
               <div style={{
                 ...pageTextSecondary,
-                fontSize: "var(--eley-text-meta)",
+                fontSize: "var(--eley-text-reveal-label)",
                 fontWeight: 600,
                 marginBottom: 8,
                 lineHeight: 1.4,

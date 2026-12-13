@@ -19,7 +19,7 @@
   --eley-transition-title: clamp(1rem, 4.5vw, 1.4rem);
 
   --eley-text-hint: clamp(1.05rem, 3.8vw, 1.22rem);
-  --eley-text-question: clamp(0.95rem, 3.5vw, 1.2rem);
+  --eley-text-question: clamp(1.075rem, 3.7vw, 1.325rem);
   --eley-text-body-sm: clamp(0.82rem, 3.2vw, 0.95rem);
   --eley-text-section: clamp(0.88rem, 3.2vw, 1rem);
   --eley-text-summary: clamp(0.82rem, 3.2vw, 0.95rem);
@@ -31,7 +31,8 @@
   --eley-text-meta: clamp(0.9rem, 3.5vw, 1.05rem);
   --eley-text-eleybuzz: clamp(1rem, 3.5vw, 1.35rem);
   --eley-text-body: 16px;
-  --eley-text-reveal: clamp(0.95rem, 3.8vw, 1.15rem);
+  --eley-text-reveal: clamp(1.55rem, 6.5vw, 2.05rem);
+  --eley-text-reveal-label: clamp(1.2rem, 4.5vw, 1.4rem);
 
   --eley-countdown-label: clamp(1.12rem, 4.1vw, 1.38rem);
   --eley-countdown-number: clamp(2.2rem, 12vw, 3.75rem);
@@ -85,13 +86,13 @@
   --eley-screen-title-md: clamp(1.2rem, 4.2vw, 1.75rem);
   --eley-screen-footnote: clamp(0.95rem, 3.2vw, 1.12rem);
 
-  /** Quiz — aligné sur title-md (podium) et title-lg (fin de manche) */
+  /** Quiz — title-md/lg + ~2px pour intitulé / reveal */
   --eley-screen-countdown-label: var(--eley-screen-title-md);
-  --eley-screen-text-reveal-label: var(--eley-screen-title-md);
-  --eley-screen-text-question: var(--eley-screen-title-lg);
-  --eley-screen-text-reveal-answer: var(--eley-screen-title-lg);
+  --eley-screen-text-reveal-label: clamp(1.55rem, 5.2vw, 2.25rem);
+  --eley-screen-text-question: clamp(1.475rem, 5vw, 2.125rem);
+  --eley-screen-text-reveal-answer: clamp(2.1rem, 7vw, 3.1rem);
   --eley-screen-countdown-number: clamp(2.75rem, 14vw, 5rem);
-  --eley-screen-qcm-question: clamp(1.08rem, 3.6vw, 1.48rem);
+  --eley-screen-qcm-question: clamp(1.205rem, 3.8vw, 1.605rem);
   --eley-screen-qcm-option: clamp(0.86rem, 2.9vw, 1.18rem);
   --eley-screen-qcm-live: clamp(0.82rem, 2.6vw, 1.05rem);
   --eley-screen-secondary: var(--eley-screen-footnote);
@@ -118,7 +119,7 @@
     --eley-transition-title: clamp(1rem, 4.5vw, 1.55rem);
 
     --eley-text-hint: clamp(1.05rem, 3.8vw, 1.32rem);
-    --eley-text-question: clamp(0.95rem, 3.5vw, 1.32rem);
+    --eley-text-question: clamp(1.075rem, 3.7vw, 1.445rem);
     --eley-text-body-sm: clamp(0.82rem, 3.2vw, 1.05rem);
     --eley-text-section: clamp(0.88rem, 3.2vw, 1.1rem);
     --eley-text-summary: clamp(0.82rem, 3.2vw, 1.05rem);
@@ -129,7 +130,8 @@
     --eley-text-meta: clamp(0.9rem, 3.5vw, 1.12rem);
     --eley-text-eleybuzz: clamp(1rem, 3.5vw, 1.45rem);
     --eley-text-body: 17px;
-    --eley-text-reveal: clamp(0.95rem, 3.8vw, 1.22rem);
+    --eley-text-reveal: clamp(1.55rem, 6.5vw, 2.25rem);
+    --eley-text-reveal-label: clamp(1.2rem, 4.5vw, 1.5rem);
 
     --eley-countdown-label: clamp(1.12rem, 4.1vw, 1.48rem);
     --eley-countdown-number: clamp(2.2rem, 12vw, 4rem);
@@ -182,6 +184,10 @@
     --eley-screen-title-lg: clamp(1.5rem, 5.2vw, 2.35rem);
     --eley-screen-title-md: clamp(1.3rem, 4.6vw, 2rem);
     --eley-screen-footnote: clamp(1rem, 3.4vw, 1.22rem);
+    --eley-screen-text-reveal-label: clamp(1.7rem, 5.5vw, 2.5rem);
+    --eley-screen-text-question: clamp(1.625rem, 5.4vw, 2.475rem);
+    --eley-screen-text-reveal-answer: clamp(2.3rem, 7.2vw, 3.4rem);
+    --eley-screen-qcm-question: clamp(1.33rem, 4vw, 1.73rem);
     --eley-screen-countdown-number: clamp(2.9rem, 14vw, 5.35rem);
 
     --eley-img-question-sm: 150px;
@@ -206,7 +212,7 @@
     --eley-transition-title: clamp(1rem, 4.5vw, 1.62rem);
 
     --eley-text-hint: clamp(1.05rem, 3.8vw, 1.38rem);
-    --eley-text-question: clamp(0.95rem, 3.5vw, 1.38rem);
+    --eley-text-question: clamp(1.075rem, 3.7vw, 1.505rem);
     --eley-text-body-sm: clamp(0.82rem, 3.2vw, 1.08rem);
     --eley-text-section: clamp(0.88rem, 3.2vw, 1.14rem);
     --eley-text-summary: clamp(0.82rem, 3.2vw, 1.08rem);
@@ -217,7 +223,8 @@
     --eley-text-meta: clamp(0.9rem, 3.5vw, 1.15rem);
     --eley-text-eleybuzz: clamp(1rem, 3.5vw, 1.5rem);
     --eley-text-body: 18px;
-    --eley-text-reveal: clamp(0.95rem, 3.8vw, 1.28rem);
+    --eley-text-reveal: clamp(1.55rem, 6.5vw, 2.4rem);
+    --eley-text-reveal-label: clamp(1.2rem, 4.5vw, 1.55rem);
 
     --eley-countdown-label: clamp(1.12rem, 4.1vw, 1.55rem);
     --eley-countdown-number: clamp(2.2rem, 12vw, 4.25rem);
@@ -270,6 +277,10 @@
     --eley-screen-title-lg: clamp(1.65rem, 5.5vw, 2.55rem);
     --eley-screen-title-md: clamp(1.4rem, 4.8vw, 2.15rem);
     --eley-screen-footnote: clamp(1.05rem, 3.5vw, 1.28rem);
+    --eley-screen-text-reveal-label: clamp(1.85rem, 5.8vw, 2.7rem);
+    --eley-screen-text-question: clamp(1.775rem, 5.7vw, 2.675rem);
+    --eley-screen-text-reveal-answer: clamp(2.5rem, 7.5vw, 3.7rem);
+    --eley-screen-qcm-question: clamp(1.45rem, 4.2vw, 1.85rem);
     --eley-screen-countdown-number: clamp(3.1rem, 15vw, 5.75rem);
 
     --eley-img-question-sm: 175px;
