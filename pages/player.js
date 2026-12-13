@@ -87,7 +87,6 @@ import {
   isQcmQuestion,
   getQcmCorrectIndex,
   getQcmOptionsForDisplay,
-  getShuffledQcmIndices,
 } from "../lib/qcm";
 import {
   BRAND,
@@ -1961,10 +1960,8 @@ export default function Player() {
     [isQcm, currentQuestion]
   );
   const qcmCorrectIndex = isQcm ? getQcmCorrectIndex(currentQuestion) : null;
-  const qcmShuffledIndices = useMemo(() => {
-    if (!isQcm || !currentQuestionId) return [0, 1, 2, 3];
-    return getShuffledQcmIndices(currentQuestionId, playerId);
-  }, [isQcm, currentQuestionId, playerId]);
+  /** Ordre Admin (A→B→C→D) — plus de mélange aléatoire par joueur */
+  const qcmDisplayIndices = isQcm ? [0, 1, 2, 3] : [];
 
   useEffect(() => {
     setQcmFailed(false);
@@ -4175,7 +4172,7 @@ export default function Player() {
             <div style={{ textAlign: "center" }}>{revealPointsFeedback}</div>
           ) : null}
 
-          {/* -------------------- QCM (4 propositions, ordre mélangé) -------------------- */}
+          {/* -------------------- QCM (4 propositions, ordre Admin) -------------------- */}
           {showQcmChoices && (
             <div
               style={{
@@ -4187,7 +4184,7 @@ export default function Player() {
               }}
             >
               <div style={{ display: "grid", gap: 8 }}>
-                {qcmShuffledIndices.map((origIdx) => {
+                {qcmDisplayIndices.map((origIdx) => {
                   const label = qcmOptions[origIdx] || "";
                   const isCorrectPick =
                     result === "correct" && origIdx === qcmCorrectIndex;
