@@ -71,13 +71,15 @@ import PlayerRankCircle from "../lib/player-rank-circle";
 import TeamTrophyIcon from "../lib/TeamTrophyIcon";
 
 // Colonne gauche (image générique)
-const LEFT_GENERIC_IMG_SRC = "/Chibi_Eley.png";
+/** Wordmark ELEY / Box (2 lignes) — même colonne que le QR bas gauche */
+const LEFT_GENERIC_IMG_SRC = "/graphics/eley-box-wordmark.png?v=2";
+/** Largeur colonne gauche = panneau QR (JoinPanel screenTop) */
+const SCREEN_LEFT_COL_MAX = "clamp(240px, 24vw, 320px)";
 
-const SCREEN_IMAGE_EDGE_LEFT = 0;
-const SCREEN_IMAGE_EDGE_TOP = 0;
 /** Même retrait bas que le logo WelcomeMark (bas droite) */
 const SCREEN_CORNER_BOTTOM = "max(14px, env(safe-area-inset-bottom, 0px))";
 const SCREEN_CORNER_LEFT = "max(14px, env(safe-area-inset-left, 0px))";
+const SCREEN_CORNER_TOP = "max(14px, env(safe-area-inset-top, 0px))";
 const SCREEN_QR_INSET = 9;
 
 const SCREEN_SHELL_STYLE = {
@@ -677,46 +679,39 @@ function JoinPanelInline({ size = "md", joinUrl }) {
 function ScreenTopImage({ imageUrl }) {
   if (!imageUrl) return null;
 
-  const imgWidth = "min(58vw, 420px)";
-  const imgHeight = "clamp(230px, 32vh, 400px)";
-
+  // Même emprise visuelle que le QR (210px) — aligné à gauche comme avant
   return (
     <div
       aria-hidden="true"
       style={{
         position: "fixed",
-        left: SCREEN_IMAGE_EDGE_LEFT,
-        top: SCREEN_IMAGE_EDGE_TOP,
-        zIndex: 0,
+        left: SCREEN_CORNER_LEFT,
+        top: SCREEN_CORNER_TOP,
+        zIndex: 2,
         pointerEvents: "none",
+        width: 210,
+        maxWidth: "min(210px, 42vw)",
+        boxSizing: "border-box",
+        paddingLeft: SCREEN_QR_INSET,
+        paddingRight: SCREEN_QR_INSET,
       }}
     >
-      <div
+      <img
+        src={imageUrl}
+        alt=""
         style={{
-          background: IMAGE_FRAME_BG,
-          padding: 3,
-          boxSizing: "border-box",
-          boxShadow:
-            "0 0 32px 16px rgba(0, 0, 0, 0.62), 0 0 64px 32px rgba(0, 0, 0, 0.38)",
+          display: "block",
+          width: "100%",
+          height: "auto",
+          objectFit: "contain",
+          border: "none",
+          borderRadius: 0,
+          background: "transparent",
+          filter: "drop-shadow(0 2px 10px rgba(0,0,0,0.45))",
         }}
-      >
-        <img
-          src={imageUrl}
-          alt=""
-          style={{
-            display: "block",
-            width: imgWidth,
-            maxWidth: "100vw",
-            height: imgHeight,
-            objectFit: "cover",
-            border: "none",
-            borderRadius: 0,
-            verticalAlign: "top",
-          }}
-          loading="lazy"
-          decoding="async"
-        />
-      </div>
+        loading="lazy"
+        decoding="async"
+      />
     </div>
   );
 }
@@ -730,7 +725,7 @@ function ScreenBottomQr({ joinUrl }) {
         left: SCREEN_CORNER_LEFT,
         bottom: SCREEN_CORNER_BOTTOM,
         zIndex: 2,
-        maxWidth: "clamp(240px, 24vw, 320px)",
+        maxWidth: SCREEN_LEFT_COL_MAX,
         pointerEvents: "auto",
       }}
     >
