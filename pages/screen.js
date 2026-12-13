@@ -72,7 +72,7 @@ import TeamTrophyIcon from "../lib/TeamTrophyIcon";
 
 // Colonne gauche (image générique)
 /** Wordmark ELEY / Box (2 lignes) — même colonne que le QR bas gauche */
-const LEFT_GENERIC_IMG_SRC = "/graphics/eley-box-wordmark.png?v=2";
+const LEFT_GENERIC_IMG_SRC = "/graphics/eley-box-wordmark.png?v=3";
 /** Largeur colonne gauche = panneau QR (JoinPanel screenTop) */
 const SCREEN_LEFT_COL_MAX = "clamp(240px, 24vw, 320px)";
 
