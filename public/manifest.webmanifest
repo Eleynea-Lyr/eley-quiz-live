@@ -4,7 +4,7 @@
   "short_name": "Quiz d'Eley",
   "description": "Quiz musical live d'Eley — rejoins la partie depuis ton téléphone.",
   "lang": "fr",
-  "start_url": "/",
+  "start_url": "/player",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

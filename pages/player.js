@@ -114,6 +114,13 @@ import { getTeamBadgeStyle } from "../lib/team-color";
 import PlayerScorePanel from "../lib/PlayerScorePanel";
 import PlayerRoundBreakPanel from "../lib/PlayerRoundBreakPanel";
 import PlayerCorrectPointsFeedback from "../lib/PlayerCorrectPointsFeedback";
+import InstallAppButton from "../lib/InstallAppButton";
+import {
+  readPlayerIdentity,
+  writePlayerIdentity,
+  clearPlayerIdentity,
+  requestPersistentStorage,
+} from "../lib/player-identity";
 
 // ---------------------------------------------------------------------------
 // Splash (écran neutre, plein écran, fond homogène)
@@ -209,7 +216,7 @@ function TitleWithTrailingStar({ text, starSize = "0.78em" }) {
   );
 }
 
-function PlayerPageShell({ titleLine1, titleLine2, titleLine2Icon, children }) {
+function PlayerPageShell({ titleLine1, titleLine2, titleLine2Icon, children, showInstall = true }) {
   const titleLine2Trimmed = String(titleLine2 ?? "").trim();
   const showTeamStar = titleLine2Icon === "star";
 
@@ -261,6 +268,20 @@ function PlayerPageShell({ titleLine1, titleLine2, titleLine2Icon, children }) {
       >
         {children}
       </div>
+      {showInstall ? (
+        <div
+          style={{
+            position: "relative",
+            zIndex: 3,
+            width: "min(var(--eley-content-narrow), 100%)",
+            maxWidth: "100%",
+            margin: "28px auto 0",
+            flexShrink: 0,
+          }}
+        >
+          <InstallAppButton compact />
+        </div>
+      ) : null}
       <div style={{ flex: 1, minHeight: 0 }} aria-hidden="true" />
     </BrandShell>
   );
@@ -396,16 +417,12 @@ export default function Player() {
   const [playersLB, setPlayersLB] = useState([]);
   const [teamsLB, setTeamsLB] = useState([]);
 
-  // Id local (persisté)
+  // Id local (persisté — localStorage + cookie)
   const myIdRef = useRef(null);
   useEffect(() => {
     try {
-      myIdRef.current =
-        localStorage.getItem("playerId") ||
-        localStorage.getItem("playerID") ||
-        localStorage.getItem("player_id") ||
-        null;
-    } catch { }
+      myIdRef.current = readPlayerIdentity().playerId;
+    } catch { /* ignore */ }
   }, []);
 
   // Identité Firebase (connexion anonyme) — sert d'identifiant fiable pour le joueur.
@@ -613,10 +630,13 @@ export default function Player() {
       url.searchParams.delete("reset");
       window.history.replaceState({}, "", url.toString());
     } else {
-      const pid = localStorage.getItem("playerId");
-      const pname = localStorage.getItem("playerName");
-      if (pid) setPlayerId(pid);
+      const { playerId: pid, playerName: pname } = readPlayerIdentity();
+      if (pid) {
+        setPlayerId(pid);
+        myIdRef.current = pid;
+      }
       if (pname) setPlayerName(pname);
+      requestPersistentStorage();
     }
 
     try {
@@ -625,9 +645,62 @@ export default function Player() {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) setRejectedNames(arr);
       }
-    } catch { }
+    } catch { /* ignore */ }
     setHydrated(true);
   }, []);
+
+  // 1b) Filet Safari : si stockage local vide mais session Firebase anonyme encore là
+  //     → reprendre la fiche joueur existante (sans recréer de doublon).
+  const [authRestoreDone, setAuthRestoreDone] = useState(false);
+  useEffect(() => {
+    if (!hydrated || playerId || pendingResetRef.current) {
+      if (hydrated && (playerId || pendingResetRef.current)) setAuthRestoreDone(true);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const uid = await ensureAuth();
+        if (cancelled || !uid) return;
+        const playersCol = collection(doc(db, "quiz", "state"), "players");
+        const snap = await getDoc(doc(playersCol, uid));
+        if (cancelled || !snap.exists()) return;
+        const d = snap.data() || {};
+        if (d.isKicked) return;
+        const name = typeof d.name === "string" ? d.name : "";
+        setPlayerId(uid);
+        myIdRef.current = uid;
+        if (name) setPlayerName(name);
+        writePlayerIdentity(uid, name || undefined);
+        requestPersistentStorage();
+      } catch (e) {
+        console.warn("[Player] Reprise session Firebase impossible :", e);
+      } finally {
+        if (!cancelled) setAuthRestoreDone(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, playerId]);
+
+  // 1c) Réécrire l'identité au retour d'onglet (Safari peut l'avoir lâchée)
+  useEffect(() => {
+    if (!playerId) return;
+    const refresh = () => {
+      writePlayerIdentity(playerId, playerName || undefined);
+    };
+    refresh();
+    const onVis = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [playerId, playerName]);
 
   // 2) Si ?reset=1 et quiz pas lancé → autoriser rename (suppr doc + reset local)
   useEffect(() => {
@@ -652,8 +725,7 @@ export default function Player() {
         const selfInitiated = selfRenameRef.current === true;
         selfRenameRef.current = false;
 
-        localStorage.removeItem("playerId");
-        localStorage.removeItem("playerName");
+        clearPlayerIdentity();
         startTransition(() => {
           setPlayerId(null);
           setPlayerName("");
@@ -726,7 +798,7 @@ export default function Player() {
         startTransition(() => {
           setPlayerName(d.name);
         });
-        localStorage.setItem("playerName", d.name);
+        writePlayerIdentity(playerId, d.name);
       }
       startTransition(() => setNameLocked(!!d.nameLocked));
 
@@ -1728,9 +1800,12 @@ export default function Player() {
 
 
   // Splash : relâcher après boot initial (+ messages Firestore pour éviter un flash des défauts)
-  // Nouveau joueur : attendre config. Joueur déjà inscrit : attendre config + état quiz + doc joueur.
+  // Nouveau joueur : attendre config + tentative de reprise Firebase (Safari).
+  // Joueur déjà inscrit : attendre config + état quiz + doc joueur.
   const initialBootReady = hydrated && configLoaded && (
-    playerId ? (stateLoaded && playerDocLoaded) : true
+    playerId
+      ? (stateLoaded && playerDocLoaded)
+      : authRestoreDone
   );
   useEffect(() => {
     if (initialBootReady) setSplashReleased(true);
@@ -2516,8 +2591,9 @@ export default function Player() {
           ownerUid: uid, // Propriétaire du document (cohérent avec l'id)
         });
         setPlayerId(uid);
-        localStorage.setItem("playerId", uid);
-        localStorage.setItem("playerName", v.value);
+        myIdRef.current = uid;
+        writePlayerIdentity(uid, v.value);
+        requestPersistentStorage();
         setPlayerName(v.value);
         setInputName("");
         // Déclencher l'écran de sélection d'équipe
@@ -2529,6 +2605,7 @@ export default function Player() {
           nameStatus: "ok",
         });
         setPlayerName(v.value);
+        writePlayerIdentity(playerId, v.value);
         setInputName("");
         setError("");
       }
@@ -2733,8 +2810,7 @@ export default function Player() {
     } catch (e) {
       console.error("Réinitialisation joueur échouée :", e);
     } finally {
-      localStorage.removeItem("playerId");
-      localStorage.removeItem("playerName");
+      clearPlayerIdentity();
       startTransition(() => {
         setPlayerId(null);
         setPlayerName("");
@@ -3873,6 +3949,19 @@ export default function Player() {
               </div>
             )
           )}
+        </div>
+
+        <div
+          style={{
+            position: "relative",
+            zIndex: 3,
+            width: "min(var(--eley-content-narrow), 100%)",
+            maxWidth: "100%",
+            margin: "28px auto 0",
+            flexShrink: 0,
+          }}
+        >
+          <InstallAppButton compact />
         </div>
 
         <div style={{ flex: 1, minHeight: 0 }} aria-hidden="true" />

@@ -7,6 +7,7 @@ import { ADMIN_UIDS } from "../lib/constants";
 import { useMobileVH } from "../lib/firebase-helpers";
 import BrandShell from "../lib/BrandShell";
 import { btnPrimaryStyle } from "../lib/brand-theme";
+import InstallAppButton from "../lib/InstallAppButton";
 
 export default function Home() {
   const router = useRouter();
@@ -111,6 +112,8 @@ export default function Home() {
           >
             Clique ici pour jouer
           </Link>
+
+          <InstallAppButton />
         </div>
       </BrandShell>
     );
