@@ -5,7 +5,7 @@ export default function Document() {
     <Html lang="fr">
       <Head>
         {/* PWA */}
-        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="manifest" href="/api/manifest" />
         <meta name="theme-color" content="#0d0525" />
         <meta name="application-name" content="Quiz d'Eley" />
 
