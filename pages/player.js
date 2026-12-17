@@ -275,7 +275,7 @@ function PlayerPageShell({ titleLine1, titleLine2, titleLine2Icon, children, sho
             zIndex: 3,
             width: "min(var(--eley-content-narrow), 100%)",
             maxWidth: "100%",
-            margin: "28px auto 0",
+            margin: "84px auto 0",
             flexShrink: 0,
           }}
         >
@@ -3957,7 +3957,7 @@ export default function Player() {
             zIndex: 3,
             width: "min(var(--eley-content-narrow), 100%)",
             maxWidth: "100%",
-            margin: "28px auto 0",
+            margin: "84px auto 0",
             flexShrink: 0,
           }}
         >

@@ -113,7 +113,9 @@ export default function Home() {
             Clique ici pour jouer
           </Link>
 
-          <InstallAppButton />
+          <div style={{ width: "100%", marginTop: 56 }}>
+            <InstallAppButton />
+          </div>
         </div>
       </BrandShell>
     );
